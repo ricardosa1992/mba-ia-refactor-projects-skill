@@ -446,3 +446,112 @@ A skill deve atingir os seguintes mínimos em **todos os 3 projetos**:
 - **Projetos diferentes exigem adaptação** — a Fase 3 de um projeto já parcialmente organizado não vai ter as mesmas transformações de um monolito. Sua skill deve se adaptar ao contexto.
 - **Pedir confirmação na Fase 2 é obrigatório** — o humano deve revisar o relatório antes de qualquer modificação.
 - **Consulte as referências do curso** — revise a documentação oficial da ferramenta escolhida e os materiais das aulas para relembrar a estrutura e anatomia de uma skill.
+
+---
+
+# Documentação da Entrega
+
+## A) Análise Manual
+
+A análise foi feita pela leitura do código dos três projetos, antes da construção da skill. A seleção priorizou o que tem maior impacto em segurança e arquitetura, com alguns itens MEDIUM e LOW para cobrir a escala de severidade do enunciado.
+
+| Projeto | CRITICAL | HIGH | MEDIUM | LOW | Total |
+|---|:-:|:-:|:-:|:-:|:-:|
+| code-smells-project | 5 | 1 | 2 | 2 | 10 |
+| ecommerce-api-legacy | 4 | 1 | 2 | 2 | 9 |
+| task-manager-api | 3 | 2 | 2 | 2 | 9 |
+
+### Projeto 1: code-smells-project (Python/Flask)
+
+API de e-commerce com produtos, usuários e pedidos. São apenas 4 arquivos (`app.py`, `controllers.py`, `models.py`, `database.py`), sem separação real entre as camadas.
+
+1. **[CRITICAL] SQL Injection**: `models.py:28, 47-50, 109-111, 126-129, 289-297` (além de outras queries do mesmo arquivo)
+   Todas as queries são montadas concatenando strings com dados do request. No login (`models.py:110`), o valor `' OR '1'='1` permite entrar sem senha. A correção é usar queries parametrizadas.
+
+2. **[CRITICAL] SECRET_KEY e senhas no código**: `app.py:7`, `database.py:5`, `database.py:76-78`
+   A secret key está fixa no `app.py` e as senhas dos usuários de seed estão no `database.py`. Esses valores ficam no repositório e são os mesmos em qualquer ambiente; deveriam vir de variáveis de ambiente.
+
+3. **[CRITICAL] Rotas administrativas sem autenticação**: `app.py:47-57` (`/admin/reset-db`) e `app.py:59-78` (`/admin/query`)
+   É o problema mais grave do projeto. Qualquer cliente pode apagar o banco ou enviar um SQL arbitrário no body para ser executado. Além disso, há acesso a banco direto no arquivo de rotas.
+
+4. **[CRITICAL] Dados sensíveis nas respostas**: `controllers.py:285-289` e `models.py:83, 99`
+   O `/health` retorna a secret key, o caminho do banco e o estado do debug. As rotas de usuário retornam a senha junto com os demais dados.
+
+5. **[CRITICAL] Senhas em texto puro**: `models.py:110` e `models.py:126-129`
+   A senha é gravada como chega e o login compara o valor direto no SQL. Um vazamento do banco expõe todas as senhas. O `werkzeug.security`, que já acompanha o Flask, resolve o problema.
+
+6. **[HIGH] Regra de negócio espalhada entre as camadas**: `models.py:133-169`, `models.py:256-262`, `controllers.py:24-62`, `controllers.py:208-210`
+   O `criar_pedido` valida estoque, calcula o total e baixa o estoque na mesma função do model. O desconto do relatório também está no model, a validação de produto está no controller e o "envio" de email/SMS/push é um `print` dentro do controller. Nenhuma dessas regras pode ser testada isoladamente.
+
+7. **[MEDIUM] Query N+1 na listagem de pedidos**: `models.py:171-201` e `models.py:203-233`
+   Após buscar os pedidos, é feita uma query para os itens de cada pedido e outra para o nome de cada produto. O custo cresce junto com o volume de dados; um JOIN resolve.
+
+8. **[MEDIUM] Tratamento de erro repetido**: `controllers.py:10-12, 21-22, 60-62` (e demais funções do arquivo)
+   Cada função repete o mesmo `try/except` retornando `str(e)` ao cliente, o que expõe detalhes internos. Falta um error handler centralizado.
+
+9. **[LOW] `print` no lugar de logging**: `controllers.py:8, 11, 57, 61, 106`, `app.py:56, 83-86`
+   Sem nível nem formato, as mensagens se misturam no console.
+
+10. **[LOW] Números e strings mágicos**: `models.py:257-262`, `controllers.py:47-50, 52, 242`
+    As faixas de desconto (10000, 5000, 1000 com 10%, 5% e 2%), as categorias e os status válidos estão escritos diretamente no código.
+
+### Projeto 2: ecommerce-api-legacy (Node.js/Express)
+
+API de cursos (LMS) com fluxo de checkout. São 3 arquivos em `src/`, com quase toda a lógica concentrada em uma única classe.
+
+1. **[CRITICAL] Credenciais de produção no código**: `utils.js:1-7`
+   Senha do banco, usuário de SMTP e uma chave `pk_live_` do gateway de pagamento estão em um objeto `config` fixo.
+
+2. **[CRITICAL] God Class**: `AppManager.js:4-139`
+   O `AppManager` cria o banco, define o schema, faz o seed, registra as rotas, processa o pagamento, gera o relatório financeiro e remove usuários. Na prática, o sistema inteiro está em uma classe.
+
+3. **[CRITICAL] Hash de senha falso**: `utils.js:17-23` e `AppManager.js:68`
+   O `badCrypto` apenas repete trechos de base64 e corta o resultado em 10 caracteres; não é um hash. Quando o usuário não envia senha, o código usa "123456".
+
+4. **[CRITICAL] Aprovação de pagamento simulada na rota**: `AppManager.js:45-48`
+   O pagamento é aprovado sempre que o número do cartão começa com "4" (`cc.startsWith("4")`), sem validação e sem chamada ao gateway, embora exista uma chave `pk_live_` no config. Qualquer cliente consegue concluir a matrícula em um curso pago sem pagar. Falta uma camada de gateway de pagamento separada da rota.
+
+5. **[HIGH] Callback hell no checkout**: `AppManager.js:28-78` e `AppManager.js:80-129`
+   São cerca de 6 níveis de callbacks aninhados, com toda a regra de negócio dentro da rota. Alguns erros não são tratados, como o `err` do audit log na linha 57.
+
+6. **[MEDIUM] N+1 no relatório financeiro**: `AppManager.js:83-128`
+   Para cada curso são buscadas as matrículas e, para cada matrícula, o usuário e o pagamento. O fim do processamento é controlado por contadores manuais.
+
+7. **[MEDIUM] Tratamento de erro inconsistente**: `AppManager.js:38-41, 51, 55, 70`
+   Cada rota monta o próprio `res.status(500).send("...")` e o `app.js` não registra middleware de erro.
+
+8. **[LOW] Nomes de variáveis pouco claros**: `AppManager.js:29-33`
+   `u`, `e`, `p`, `cid` e `cc` não indicam o que representam e dificultam a leitura.
+
+9. **[LOW] Valores mágicos**: `utils.js:19, 22` e `AppManager.js:46-48`
+   As 10000 iterações e o corte em 10 caracteres do `badCrypto`, assim como os status "PAID"/"DENIED", são valores soltos no código, sem constantes nomeadas.
+
+### Projeto 3: task-manager-api (Python/Flask)
+
+API de tarefas com usuários, categorias e relatórios. O projeto já está dividido em `models/`, `routes/`, `services/` e `utils/`, mas a divisão é mais de pastas do que de responsabilidades.
+
+1. **[CRITICAL] Senha com MD5**: `models/user.py:29, 32`
+   MD5 sem salt não é adequado para armazenar senhas.
+
+2. **[CRITICAL] Hash da senha retornado pela API**: `models/user.py:21`
+   O `to_dict()` inclui o campo `password` e é usado no GET de usuário, no cadastro, na atualização e no login (`routes/user_routes.py:33, 85-86, 129, 209`).
+
+3. **[CRITICAL] Segredos no código**: `app.py:11, 13` e `services/notification_service.py:7-10`
+   Secret key, URI do banco e usuário/senha do SMTP estão fixos no código.
+
+4. **[HIGH] Lógica dentro das rotas**: `routes/task_routes.py:11-63`, `routes/report_routes.py:12-101`, `routes/user_routes.py:153-183`
+   Apesar de existirem `models` e `services`, são as rotas que montam o JSON, calculam o atraso das tarefas e geram o relatório inteiro.
+
+5. **[HIGH] NotificationService acoplado**: `services/notification_service.py:4-25`
+   As notificações ficam em uma lista em memória (perdidas a cada reinício), o SMTP é configurado no `__init__` e o envio de email é bloqueante dentro do request.
+
+6. **[MEDIUM] Queries N+1**: `routes/task_routes.py:41-57`, `routes/user_routes.py:22`, `routes/report_routes.py:53-68`
+   Na listagem de tarefas, por exemplo, `User.query.get` e `Category.query.get` são chamados para cada tarefa do loop.
+
+7. **[MEDIUM] `except:` genérico**: `routes/task_routes.py:62, 137, 204, 236`, `routes/user_routes.py:130, 149`, `routes/report_routes.py:186, 207, 221`
+   Qualquer exceção é capturada e descartada, o que esconde a causa real dos erros.
+
+8. **[LOW] Constantes definidas e não usadas**: `utils/helpers.py:110-116` x `routes/task_routes.py:110, 177`, `routes/user_routes.py:64, 71`
+   O `helpers.py` define as listas de status e roles, mas as rotas repetem os valores escritos à mão.
+
+9. **[LOW] `print` no lugar de logging**: `routes/task_routes.py:149, 153, 219, 234`, `routes/user_routes.py:83, 89, 147`, `services/notification_service.py:21, 24`
