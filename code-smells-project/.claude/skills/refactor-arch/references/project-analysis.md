@@ -94,14 +94,14 @@ Identifique o framework pela dependência **e** pela evidência no código; uma 
 3. Faixa no manifesto (`^4.18.2`): escreva `Express 4.x (^4.18.2)`, porque a versão instalada pode ser qualquer 4.x.
 4. Sem versão: `Flask (versão não fixada)`.
 
-**Versões implícitas que mudam o julgamento da Fase 2.** Registre-as na linha do framework:
+**Versões implícitas.** Algumas dependências fixam a versão de outras, e é contra essa versão que a Fase 2 julga as APIs deprecated (lista e equivalentes em `anti-patterns-catalog.md`, DEP-01). Registre-as na linha do framework:
 
-| Declarado | Implica | Consequência |
-|---|---|---|
-| `flask-sqlalchemy` 3.1+ | SQLAlchemy 2.x | `Model.query.get()` é API legada; o moderno é `db.session.get(Model, id)` |
-| `flask` 3.x | Werkzeug 3.x | APIs removidas do Werkzeug 2 quebram o boot |
-| `express` 4.x | APIs deprecated no 4.x e removidas no 5 | `req.param()`, `res.send(status)` e `app.del()` são deprecated |
-| `sqlite3` (Node) | API só de callbacks | trocar callbacks por async/await exige um wrapper com Promises (`util.promisify`) |
+| Declarado | Registre na linha do framework |
+|---|---|
+| `flask-sqlalchemy` 3.1+ | `(SQLAlchemy 2.x)` |
+| `flask` 3.x | `(Werkzeug 3.x)` |
+| `express` com faixa (`^4.x`) | a faixa do manifesto e a versão do lockfile, porque a major decide o que já foi removido |
+| `sqlite3` (Node) | `sem ORM: SQL cru via sqlite3 (API de callbacks)` |
 
 A linha do framework diz também como o código chega ao banco:
 
