@@ -17,10 +17,10 @@ O projeto pode estar em qualquer linguagem e em qualquer nível de organização
 
 ## Regras de ouro
 
-- **Nenhum arquivo do projeto muda antes do `y`.** Até a resposta à pergunta do fim da Fase 2, só leia e execute comandos de leitura. A única escrita permitida antes disso é o relatório da auditoria, que fica fora do código do projeto. A pessoa precisa revisar o diagnóstico antes de aceitar uma reescrita grande, e não há como "desver" uma refatoração já aplicada.
+- **Nenhum arquivo do projeto muda antes do `y`.** Até a resposta à pergunta do fim da Fase 2, só leia e execute comandos de leitura. A única escrita permitida antes disso é o relatório da auditoria, que não é código do projeto. A pessoa precisa revisar o diagnóstico antes de aceitar uma reescrita grande, e não há como "desver" uma refatoração já aplicada.
 - **Todo achado vem de código que você leu.** Cada finding cita `arquivo:linha` conferido na leitura, nunca estimado. Um relatório com linhas erradas perde a confiança da pessoa no restante dele.
 - **Preserve o contrato externo.** Rotas, métodos HTTP, nomes dos campos essenciais, porta e comando de start continuam os mesmos, porque há clientes e testes que dependem deles. A exceção são as correções de segurança listadas no relatório (por exemplo, parar de devolver senha ou exigir autenticação numa rota administrativa); toda quebra de contrato desse tipo aparece no relatório e no resumo da Fase 3.
-- **Não faça commit, não apague dados e não toque em `.claude/`.** Bancos locais, scripts de seed e a própria skill ficam intactos. Quem commita é a pessoa, depois de revisar.
+- **Não faça commit, não apague dados e não toque em `.claude/`.** Bancos locais e a própria skill ficam intactos; scripts de seed só mudam para acompanhar a nova estrutura (imports, caminhos), sem alterar o que inserem ou apagam. Quem commita é a pessoa, depois de revisar.
 - **Não use travessão nem meia-risca** nos textos que gerar; use `:` ou `,`.
 
 ## Referências
@@ -51,9 +51,9 @@ Crie a pasta se ela não existir e mostre o caminho final no fim da Fase 2.
 Leia `references/project-analysis.md`. Depois:
 
 1. Leia os manifestos de dependência e o entry point.
-2. Liste os arquivos-fonte do projeto, deixando de fora dependências instaladas (`node_modules`, venvs), caches (`__pycache__`), `.claude/`, `instance/`, bancos de dados e lockfiles. Conte arquivos e linhas: esse número aparece no relatório e precisa bater com a realidade.
+2. Liste e conte os arquivos-fonte pelo critério da referência: esse número aparece no relatório e precisa bater com a realidade.
 3. Determine linguagem, framework e versão, dependências relevantes, banco de dados e tabelas, domínio da aplicação (pelo nome das entidades e das rotas), arquitetura atual, comando de start e porta.
-4. Monte o **inventário de endpoints**: método, caminho e `arquivo:linha` do handler de cada rota. Guarde-o; ele é a base da validação da Fase 3.
+4. Monte o **inventário de endpoints**: método, caminho, `arquivo:linha` do handler, tipo (leitura, criação, alteração, destrutiva) e entrada necessária de cada rota. Guarde-o; ele é a base da linha de base e da validação da Fase 3.
 
 Imprima o resumo neste formato e siga direto para a Fase 2, sem pausa:
 
@@ -61,7 +61,7 @@ Imprima o resumo neste formato e siga direto para a Fase 2, sem pausa:
 ================================
 PHASE 1: PROJECT ANALYSIS
 ================================
-Language:      <linguagem e versão, se declarada>
+Language:      <linguagem e versão>
 Framework:     <framework e versão>
 Dependencies:  <dependências relevantes>
 Domain:        <domínio, com as entidades principais>
@@ -117,7 +117,7 @@ Leia `references/mvc-guidelines.md` e `references/refactoring-playbook.md`. Depo
 
 ### 1. Ponto de retorno
 
-Rode `git status` no projeto. Com alterações pendentes, mostre-as e peça uma nova confirmação antes de seguir: sem árvore limpa, a pessoa não consegue comparar nem desfazer a refatoração.
+Rode `git status --short -- .` no diretório do projeto (o `-- .` limita a saída ao projeto, sem os arquivos de fora dele, como o relatório). Desconsidere `.claude/`; com outras alterações pendentes, mostre-as e peça uma nova confirmação antes de seguir: sem árvore limpa, a pessoa não consegue comparar nem desfazer a refatoração. Fora de um repositório git, avise que não há ponto de retorno e peça a mesma confirmação.
 
 ### 2. Linha de base
 
@@ -125,7 +125,7 @@ Antes de mexer no código, registre como a aplicação original se comporta:
 
 1. Garanta as dependências num ambiente local do projeto (por exemplo `.venv` ou `npm install`), sem instalar nada global.
 2. Suba a aplicação original em background com o comando de start da Fase 1.
-3. Chame os endpoints **não destrutivos** do inventário (leituras e criações simples) em `127.0.0.1` e anote o status de cada um. Pule rotas que apagam ou reiniciam dados.
+3. Chame em `127.0.0.1` os endpoints do inventário, exceto os do tipo `destrutiva`, e anote o status de cada um. `DELETE` só sobre registros criados pela própria linha de base.
 4. Derrube o processo.
 
 Se a aplicação original não sobe, anote o erro: ele vira parte do relatório da Fase 3, e a validação compara só o que dá para comparar.
@@ -148,7 +148,7 @@ Mantenha o comando de start e a porta originais. Se o código foi para uma nova 
 ### 6. Validação
 
 1. Suba a aplicação refatorada em background e espere a porta responder.
-2. Chame **todos** os endpoints do inventário em `127.0.0.1` e compare com a linha de base: o status deve ser o mesmo, salvo as mudanças de segurança documentadas no relatório.
+2. Chame em `127.0.0.1` os mesmos endpoints da linha de base, com as mesmas regras, e compare: o status deve ser o mesmo, salvo as mudanças de segurança documentadas no relatório. Uma rota destrutiva que passou a exigir autenticação é chamada sem credencial, para confirmar a recusa (401/403); as demais destrutivas não são executadas e aparecem como não chamadas.
 3. Revarra o código novo procurando os sinais dos findings CRITICAL e HIGH.
 4. Derrube o processo.
 
@@ -172,7 +172,7 @@ PHASE 3: REFACTORING COMPLETE
 
 ## Validation
   ✓|✗ Application boots without errors
-  ✓|✗ All endpoints respond correctly (<ok>/<total>)
+  ✓|✗ All endpoints respond correctly (<ok>/<chamados>; <N> destrutivos não executados)
   ✓|✗ Zero CRITICAL/HIGH anti-patterns remaining
   <quebras de contrato intencionais, se houver>
 
