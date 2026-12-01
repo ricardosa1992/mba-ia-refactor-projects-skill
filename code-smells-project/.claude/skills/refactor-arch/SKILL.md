@@ -148,7 +148,7 @@ Mantenha o comando de start e a porta originais. Se o código foi para uma nova 
 ### 6. Validação
 
 1. Suba a aplicação refatorada em background e espere a porta responder.
-2. Chame em `127.0.0.1` os mesmos endpoints da linha de base, com as mesmas regras, e compare: o status deve ser o mesmo, salvo as mudanças de segurança documentadas no relatório. Uma rota destrutiva que passou a exigir autenticação é chamada sem credencial, para confirmar a recusa (401/403); as demais destrutivas não são executadas e aparecem como não chamadas.
+2. Chame em `127.0.0.1` os mesmos endpoints da linha de base, com as mesmas regras, e compare: o status deve ser o mesmo, salvo as mudanças de segurança documentadas no relatório. Toda rota que passou a exigir autenticação é chamada sem credencial, para confirmar a recusa (401/403); se não for destrutiva, é chamada também com a credencial de desenvolvimento definida no ambiente do processo, e deve devolver o status da linha de base. As demais destrutivas não são executadas e aparecem como não chamadas.
 3. Revarra o código novo procurando os sinais dos findings CRITICAL e HIGH.
 4. Derrube o processo.
 
@@ -175,6 +175,9 @@ PHASE 3: REFACTORING COMPLETE
   ✓|✗ All endpoints respond correctly (<ok>/<chamados>; <N> destrutivos não executados)
   ✓|✗ Zero CRITICAL/HIGH anti-patterns remaining
   <quebras de contrato intencionais, se houver>
+
+## MVC Checklist
+  ✓|✗ <item do checklist "Fase 3: Refatoração">: <evidência (mvc-guidelines.md, seção 11)>
 
 ## How to run
 <comando de start, variáveis de ambiente necessárias e porta>
