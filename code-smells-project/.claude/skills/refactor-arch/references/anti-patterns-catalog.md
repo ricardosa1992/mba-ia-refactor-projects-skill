@@ -854,6 +854,8 @@ Uso de API marcada como deprecated, legada ou já removida em relação à vers�
 3. **Severidade:** MEDIUM quando a API emite aviso em tempo de execução na versão do projeto ou já foi removida na versão seguinte do pacote (o upgrade quebra o boot); LOW quando é só legado documentado, sem aviso.
 4. **Recomendação:** o equivalente moderno da lista e o cuidado de compatibilidade, quando houver.
 
+**Playbook:** substituir API deprecated (com o equivalente moderno do item da lista abaixo).
+
 Cada item traz: API, versão em que mudou, sinal de busca, equivalente moderno e severidade.
 
 #### Python

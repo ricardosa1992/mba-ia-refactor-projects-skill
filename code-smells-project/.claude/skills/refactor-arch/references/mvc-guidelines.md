@@ -2,7 +2,7 @@
 
 Este arquivo define **onde** cada pedaço de código fica depois da refatoração: a estrutura alvo, o que cada camada faz e não faz, quem pode importar quem e como chegar lá a partir da arquitetura encontrada na Fase 1. O **como** de cada correção (código antes e depois, ordem de aplicação) está em `refactoring-playbook.md`.
 
-**Como ler.** As regras (seções 1 a 3, 5 a 7, 9 e 10) valem para qualquer linguagem. O que muda por stack fica em tabelas e listas marcadas por linguagem ou framework: nomes de arquivo (seção 2), sinais de violação (seção 4) e mecanismos do framework (seções 6 a 8). Para uma stack que não aparece nelas, a seção 8.4 diz como derivar o equivalente.
+**Como ler.** As regras (seções 1 a 3, 5 a 7, 9 e 11) valem para qualquer linguagem. O que muda por stack fica em tabelas e listas marcadas por linguagem ou framework: nomes de arquivo e mecanismos de rota e injeção (seção 2.2), sinais de violação (seção 4) e mecanismos do framework (seções 6 a 8). Para uma stack que não aparece nelas, a seção 8.3 diz como derivar o equivalente.
 
 Os exemplos de código usam um domínio fictício (agendamento clínico: pacientes e consultas), o mesmo do exemplo da `project-analysis.md`. Eles mostram a forma; nomes, caminhos, portas e mensagens do projeto real saem da Fase 1, nunca dos exemplos.
 
@@ -43,16 +43,18 @@ Para frameworks sem convenção própria de pastas (Flask, FastAPI, Express, Koa
 
 ### 2.2 Equivalência por stack
 
-| Stack | Arquivos e nomes | Composition root | Entry point |
-|---|---|---|---|
-| Python (Flask, FastAPI) | `src/` é pacote: `__init__.py` em `src/` e em cada subpasta; `snake_case` com sufixo de camada (`patient_model.py`, `appointment_controller.py`, `appointment_routes.py`); `database.py`, `errors.py` | `src/app.py` com `create_app()` | o arquivo original (`app.py`, `main.py`) importa `create_app` e sobe o servidor |
-| JavaScript / TypeScript (Express, Koa, Fastify) | sufixo após ponto (`patient.model.js`, `appointment.routes.ts`); `database.js`, `errors.js`, `config/index.js` | `src/app.js` com `createApp()` | o arquivo do script `start`; se é o próprio `src/app.js`, ele escuta quando executado direto (`require.main === module`) |
-| Go (net/http, Gin, Echo) | `internal/<camada>/` (`internal/models`, `internal/controllers`, ...), um pacote por camada | `internal/app` com `New(cfg)` | `cmd/<app>/main.go` |
-| Java / Kotlin (Spring Boot) | pacotes `config`, `model`, `repository`, `service`, `controller`, `exception` sob o pacote base | classes `@Configuration` e a classe `@SpringBootApplication` | a classe `@SpringBootApplication` |
-| NestJS | módulos por domínio (`appointments/appointments.controller.ts`, `.service.ts`, `.module.ts`) | `AppModule` | `main.ts` |
-| Django | apps por domínio (`models.py`, `views.py` como controllers, `urls.py` como routes, `services.py`) | `settings.py` + `urls.py` do projeto | `manage.py` |
-| Laravel | `app/Models`, `app/Http/Controllers`, `app/Services`, `app/Http/Middleware`, `routes/api.php`, `config/` | service providers | `public/index.php` / `artisan serve` |
-| Rails | `app/models`, `app/controllers`, `app/services`, `config/routes.rb` | `config/application.rb` e initializers | `bin/rails server` |
+| Stack | Arquivos e nomes | Routes (View) e serialização | Composition root e injeção | Entry point |
+|---|---|---|---|---|
+| Python (Flask, FastAPI) | `src/` é pacote: `__init__.py` em `src/` e em cada subpasta; `snake_case` com sufixo de camada (`patient_model.py`, `appointment_controller.py`, `appointment_routes.py`); `database.py`, `errors.py` | Flask: `Blueprint` por domínio; FastAPI: `APIRouter` com `include_router`, schemas Pydantic como serialização | `src/app.py` com `create_app()`; no FastAPI, services injetados com `Depends` | o arquivo original (`app.py`, `main.py`) importa `create_app` e sobe o servidor |
+| JavaScript / TypeScript (Express, Koa, Fastify) | sufixo após ponto (`patient.model.js`, `appointment.routes.ts`); `database.js`, `errors.js`, `config/index.js` | `express.Router()` por domínio, ou o agrupador do framework | `src/app.js` com `createApp()`; dependências por construtor | o arquivo do script `start`; se é o próprio `src/app.js`, ele escuta quando executado direto (`require.main === module`) |
+| Go (net/http, Gin, Echo) | `internal/<camada>/` (`internal/models`, `internal/controllers`, ...), um pacote por camada; structs de handler com as dependências em campos; repositórios com `database/sql` ou GORM | `RegisterRoutes(r, h)` por domínio | `internal/app` com `New(cfg)`, passando tudo por construtor (`NewHandler(svc)`) | `cmd/<app>/main.go` |
+| Java / Kotlin (Spring Boot) | pacotes `config`, `model`, `repository`, `service`, `controller`, `exception` sob o pacote base; `@Entity` + `Repository` | anotações no `@RestController` (`@GetMapping`); DTOs como serialização | injeção por construtor; beans em classes `@Configuration` | a classe `@SpringBootApplication` |
+| NestJS | módulos por domínio (`appointments/appointments.controller.ts`, `.service.ts`, `.module.ts`); entidades do ORM + repositories | decorators no controller (`@Get`, `@Post`) | módulos e providers do Nest, a partir do `AppModule` | `main.ts` |
+| Django | apps por domínio (`models.py`, `views.py` como controllers, `urls.py` como routes, `services.py`) | `urls.py` por app; DRF: serializers com `fields` explícitos | `settings.py` + `urls.py` do projeto; services como módulos, dependências por parâmetro | `manage.py` |
+| Laravel | `app/Models` (Eloquent), `app/Http/Controllers`, `app/Services`, `app/Http/Middleware`, `config/` | `routes/api.php` com `Route::` apontando para controllers; API Resources como serialização | service container, bindings em service providers | `public/index.php` / `artisan serve` |
+| Rails | `app/models` (ActiveRecord), `app/controllers`, `app/services` | `config/routes.rb` (`resources`); serializers ou `as_json(only:)` | `config/application.rb` e initializers; services recebem dependências no `initialize` | `bin/rails server` |
+
+Em frameworks que já são MVC por convenção, a Fase 3 raramente cria pastas: o trabalho é tirar regra dos controllers (para services), tirar SQL e HTTP do lugar errado e centralizar erro e autenticação.
 
 Regras de nome, para qualquer stack:
 
@@ -121,40 +123,7 @@ Fora desses casos, o controller chama o model direto: service que só repassa a 
 
 ### 3.8 Errors
 
-Exceções de domínio com o status HTTP associado. Models, services e controllers lançam; só o handler central converte em resposta. Isso tira o HTTP das camadas de baixo sem perder o status. A hierarquia mínima: um erro base com status 500 e mensagem, e as especializações de validação (400), não autenticado (401), sem permissão (403), não encontrado (404) e conflito (409).
-
-```python
-class AppError(Exception):
-    status_code = 500
-
-    def __init__(self, message, status_code=None):
-        super().__init__(message)
-        self.message = message
-        if status_code is not None:
-            self.status_code = status_code
-
-class ValidationError(AppError): status_code = 400
-class UnauthorizedError(AppError): status_code = 401
-class ForbiddenError(AppError): status_code = 403
-class NotFoundError(AppError): status_code = 404
-class ConflictError(AppError): status_code = 409
-```
-
-```js
-class AppError extends Error {
-  constructor(message, statusCode = 500) {
-    super(message);
-    this.statusCode = statusCode;
-  }
-}
-class ValidationError extends AppError { constructor(m) { super(m, 400); } }
-class UnauthorizedError extends AppError { constructor(m) { super(m, 401); } }
-class ForbiddenError extends AppError { constructor(m) { super(m, 403); } }
-class NotFoundError extends AppError { constructor(m) { super(m, 404); } }
-class ConflictError extends AppError { constructor(m) { super(m, 409); } }
-
-module.exports = { AppError, ValidationError, UnauthorizedError, ForbiddenError, NotFoundError, ConflictError };
-```
+Exceções de domínio com o status HTTP associado. Models, services e controllers lançam; só o handler central converte em resposta. Isso tira o HTTP das camadas de baixo sem perder o status. A hierarquia mínima: um erro base com status 500 e mensagem, e as especializações de validação (400), não autenticado (401), sem permissão (403), não encontrado (404) e conflito (409). O código, em Python e JS, está no T03 do playbook.
 
 Em linguagens sem exceção (Go), o equivalente é um tipo de erro com o status, devolvido pela função e convertido em resposta por um único wrapper ou middleware.
 
@@ -173,7 +142,7 @@ Em linguagens sem exceção (Go), o equivalente é um tipo de erro com o status,
 | routes | controllers (recebidos por parâmetro), middlewares | models, services, database, config |
 | middlewares | errors, config recebido por parâmetro | controllers, services, models |
 | controllers | services, models, errors, validators, utils | routes, database, config, ambiente |
-| services | models, errors, utils, interfaces de integração recebidas no construtor | routes, controllers, HTTP, ambiente |
+| services | models, errors, utils, helper de transação de database, interfaces de integração recebidas no construtor | routes, controllers, HTTP, ambiente |
 | models | database (conexão recebida ou accessor), errors, utils | routes, controllers, services, HTTP, ambiente |
 | database | biblioteca do banco | qualquer camada de domínio |
 | config | biblioteca padrão | qualquer outra camada |
@@ -236,7 +205,7 @@ Rode cada verificação **nas pastas indicadas** da nova estrutura, com a ferram
 
 **V8. Saída sem logger:** os sinais do QLT-03 em `anti-patterns-catalog.md`, em toda a raiz de código, exceto o módulo do logger.
 
-Para uma linguagem sem linha nesta seção, derive os padrões pela seção 8.4 e diga no resumo da Fase 3 que os sinais foram derivados.
+Para uma linguagem sem linha nesta seção, derive os padrões pela seção 8.3 e diga no resumo da Fase 3 que os sinais foram derivados.
 
 ## 5. Configuração
 
@@ -250,78 +219,7 @@ Para uma linguagem sem linha nesta seção, derive os padrões pela seção 8.4 
 - **Arquivo `.env`:** só leia com uma biblioteca de `.env` se ela já estiver declarada no manifesto (o que também resolve a dependência declarada e não usada). Não adicione a dependência só para isso: o ambiente do processo basta.
 - **Caminho de banco em arquivo é absoluto,** calculado a partir da raiz do projeto, para não depender do diretório de onde o processo é iniciado.
 
-```python
-# src/config/settings.py
-import logging
-import os
-import secrets
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Optional
-
-BASE_DIR = Path(__file__).resolve().parents[2]  # raiz do projeto
-
-@dataclass(frozen=True)
-class Settings:
-    app_env: str
-    secret_key: str
-    db_path: str
-    host: str
-    port: int
-    debug: bool
-    admin_token: Optional[str]
-    smtp_url: Optional[str]
-    log_level: str
-
-    @classmethod
-    def from_env(cls):
-        secret_key = os.environ.get("SECRET_KEY")
-        if not secret_key:
-            secret_key = secrets.token_hex(32)
-            logging.getLogger(__name__).warning("SECRET_KEY ausente: usando chave aleatória deste processo")
-        return cls(
-            app_env=os.environ.get("APP_ENV", "development"),               # "production" recusa integração fake
-            secret_key=secret_key,
-            db_path=os.environ.get("DB_PATH", str(BASE_DIR / "clinic.db")),  # o banco do projeto original
-            host=os.environ.get("HOST", "127.0.0.1"),
-            port=int(os.environ.get("PORT", "5000")),                       # a porta do projeto original
-            debug=os.environ.get("APP_DEBUG") == "1",
-            admin_token=os.environ.get("ADMIN_TOKEN") or None,
-            smtp_url=os.environ.get("SMTP_URL") or None,                     # ausente: notificador de desenvolvimento
-            log_level=os.environ.get("LOG_LEVEL", "INFO"),
-        )
-```
-
-```js
-// src/config/index.js
-const crypto = require('crypto');
-const path = require('path');
-
-const ROOT_DIR = path.resolve(__dirname, '..', '..');  // raiz do projeto
-
-function loadConfig(env = process.env) {
-  const warnings = [];  // o config não tem logger: o entry point registra os avisos
-  let sessionSecret = env.SESSION_SECRET;
-  if (!sessionSecret) {
-    sessionSecret = crypto.randomBytes(32).toString('hex');
-    warnings.push('SESSION_SECRET ausente: usando chave aleatória deste processo');
-  }
-  const dbPath = env.DB_PATH || 'clinic.db';        // o banco do original (arquivo ou ':memory:')
-  return Object.freeze({
-    appEnv: env.APP_ENV || 'development',           // 'production' recusa integração fake
-    host: env.HOST || '127.0.0.1',
-    port: Number(env.PORT || 8080),                 // a porta do projeto original
-    dbPath: dbPath === ':memory:' ? dbPath : path.resolve(ROOT_DIR, dbPath),
-    sessionSecret,
-    adminToken: env.ADMIN_TOKEN || null,
-    smtpUrl: env.SMTP_URL || null,                  // ausente: notificador de desenvolvimento
-    logLevel: env.LOG_LEVEL || 'info',
-    warnings,
-  });
-}
-
-module.exports = { loadConfig };
-```
+O código do config (Python e JS) e do `.env.example` está no T01 do playbook.
 
 ## 6. Erros: handler central
 
@@ -346,53 +244,7 @@ Mecanismo por framework:
 | Laravel | `withExceptions` em `bootstrap/app.php` (ou `App\Exceptions\Handler`) | `APP_DEBUG=false` |
 | Rails | `rescue_from` no `ApplicationController` | não use `rescue Exception` nos controllers |
 
-Exemplos (Flask e Express 4):
-
-```python
-# src/middlewares/error_handler.py
-import logging
-from flask import jsonify
-from werkzeug.exceptions import HTTPException
-from src.errors import AppError
-
-ERROR_KEY = "error"  # a chave que o projeto original usa nas respostas de erro
-logger = logging.getLogger(__name__)
-
-def register_error_handlers(app):
-    @app.errorhandler(AppError)
-    def handle_app_error(err):
-        return jsonify({ERROR_KEY: err.message}), err.status_code
-
-    @app.errorhandler(HTTPException)
-    def handle_http_error(err):
-        return jsonify({ERROR_KEY: err.description}), err.code
-
-    @app.errorhandler(Exception)
-    def handle_unexpected(err):
-        logger.exception("Erro não tratado")
-        return jsonify({ERROR_KEY: "Erro interno"}), 500
-```
-
-```js
-// src/middlewares/asyncHandler.js
-module.exports = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-
-// src/middlewares/errorHandler.js
-// sendError reproduz o formato de erro do original, por exemplo:
-//   (res, status, message) => res.status(status).json({ error: message })
-//   (res, status, message) => res.status(status).send(message)   quando o original respondia texto
-function errorHandler(logger, sendError) {
-  return (err, req, res, next) => {
-    if (res.headersSent) return next(err);
-    if (err.type === 'entity.parse.failed') return sendError(res, 400, 'JSON inválido');
-    const status = err.statusCode || 500;
-    if (status >= 500) logger.error(err);
-    return sendError(res, status, status >= 500 ? 'Erro interno' : err.message);
-  };
-}
-
-module.exports = { errorHandler };
-```
+O código do handler central (Flask e Express 4, com `asyncHandler` e `sendError`) está no T03 do playbook.
 
 ## 7. Autenticação e autorização
 
@@ -404,11 +256,11 @@ module.exports = { errorHandler };
   - Compare tokens sempre em tempo constante: `hmac.compare_digest` (Python), `crypto.timingSafeEqual` (Node), `subtle.ConstantTimeCompare` (Go), `MessageDigest.isEqual` (Java), `hash_equals` (PHP), `ActiveSupport::SecurityUtils.secure_compare` (Rails).
 - Sem credencial ou credencial inválida: 401. Autenticado sem o papel exigido: 403. Token administrativo não configurado: todas as chamadas protegidas recusadas (fail closed).
 - O papel do usuário nunca vem do body em cadastro público (SEC-03): o controller ignora ou rejeita o campo.
-- Toda rota que passa a exigir credencial é uma quebra de contrato: ela já está no `Contract` do finding e volta no resumo da Fase 3, junto com a variável de ambiente que libera o acesso. Na validação, a rota é chamada sem credencial (espera 401/403) e, se não for destrutiva, também com a credencial de desenvolvimento (espera o status da linha de base).
+- Toda rota que passa a exigir credencial é uma quebra de contrato: ela já está no `Contract` do finding e volta no resumo da Fase 3, junto com a variável de ambiente que libera o acesso. A validação segue o passo 6 do SKILL.md.
 
 ## 8. Variações por stack
 
-As seções 8.1 e 8.2 trazem esqueletos completos para as duas stacks mais comuns em APIs pequenas; a 8.3 dá os equivalentes de outros frameworks; a 8.4 diz o que fazer numa stack fora da lista.
+As seções 8.1 e 8.2 trazem esqueletos estruturais (composition root, entry point e fábrica de rotas) para as duas stacks mais comuns em APIs pequenas; os equivalentes de outros frameworks estão na tabela da seção 2.2; a 8.3 diz o que fazer numa stack fora da lista.
 
 ### 8.1 Flask
 
@@ -455,32 +307,7 @@ if __name__ == "__main__":
     app.run(host=settings.host, port=settings.port, debug=settings.debug)
 ```
 
-**Conexão SQL cru por request** (substitui uma conexão global compartilhada entre threads):
-
-```python
-# src/database.py
-import sqlite3
-from flask import current_app, g
-
-def get_connection():
-    if "db" not in g:
-        g.db = sqlite3.connect(current_app.config["DB_PATH"])
-        g.db.row_factory = sqlite3.Row
-    return g.db
-
-def close_connection(_exc=None):
-    conn = g.pop("db", None)
-    if conn is not None:
-        conn.close()
-
-def init_app(app, db_path):
-    app.config["DB_PATH"] = db_path
-    app.teardown_appcontext(close_connection)
-    with app.app_context():
-        conn = get_connection()
-        create_schema(conn)
-        seed_if_empty(conn)  # mesmas condições e mesmos dados do seed original
-```
+**Conexão SQL cru por request** (substitui uma conexão global compartilhada entre threads): `src/database.py` com `get_connection()` sobre o `g` do Flask, `init_app()` e o helper `transaction()`; código no T04 e no T18 do playbook.
 
 **Com Flask-SQLAlchemy:** `db = SQLAlchemy()` em `src/database.py`; `db.init_app(app)` e `db.create_all()` dentro de `with app.app_context():` no `create_app()`. Os models continuam `db.Model` em `src/models/`.
 
@@ -510,47 +337,7 @@ def create_appointment_routes(controller, require_admin):
 
 ### 8.2 Express
 
-**Banco com Promises** (drivers de callback, como o `sqlite3`, ganham um wrapper que elimina o aninhamento):
-
-```js
-// src/database.js
-const sqlite3 = require('sqlite3');
-
-function openDatabase(filename) {
-  const raw = new sqlite3.Database(filename);
-  const db = {
-    run: (sql, params = []) => new Promise((resolve, reject) => {
-      raw.run(sql, params, function onRun(err) {  // function: lastID e changes vêm de this
-        if (err) reject(err); else resolve({ lastID: this.lastID, changes: this.changes });
-      });
-    }),
-    get: (sql, params = []) => new Promise((resolve, reject) => {
-      raw.get(sql, params, (err, row) => (err ? reject(err) : resolve(row)));
-    }),
-    all: (sql, params = []) => new Promise((resolve, reject) => {
-      raw.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)));
-    }),
-  };
-  db.transaction = async (work) => {
-    await db.run('BEGIN');
-    try {
-      const result = await work();
-      await db.run('COMMIT');
-      return result;
-    } catch (err) {
-      await db.run('ROLLBACK');
-      throw err;
-    }
-  };
-  return db;
-}
-
-// initSchema(db) e seed(db): o DDL e o seed do original, com await em sequência (omitidos aqui)
-
-module.exports = { openDatabase, initSchema, seed };
-```
-
-Com driver que já devolve Promises (`pg`, `mysql2/promise`, ORMs), o wrapper não é necessário; o helper de transação continua.
+**Banco com Promises:** drivers de callback, como o `sqlite3`, ganham em `src/database.js` um wrapper com `run`, `get`, `all` e `transaction` que elimina o aninhamento (T05 e T18 do playbook). Driver que já devolve Promises (`pg`, `mysql2/promise`, ORMs) dispensa o wrapper; o helper de transação continua.
 
 **Composition root e entry point no mesmo arquivo:**
 
@@ -560,10 +347,11 @@ const express = require('express');
 const { loadConfig } = require('./config');
 const { createLogger } = require('./config/logger');
 const { openDatabase, initSchema, seed } = require('./database');
-const { PatientModel } = require('./models/patient.model');
+const { DoctorModel } = require('./models/doctor.model');
 const { AppointmentModel } = require('./models/appointment.model');
+const { PaymentModel } = require('./models/payment.model');
+const { createPaymentGateway } = require('./services/payment.gateway');
 const { SchedulingService } = require('./services/scheduling.service');
-const { createNotifier } = require('./services/notifier');
 const { AppointmentController } = require('./controllers/appointment.controller');
 const { createAppointmentRoutes } = require('./routes/appointment.routes');
 const { errorHandler } = require('./middlewares/errorHandler');
@@ -574,13 +362,15 @@ async function createApp(config, logger) {
   await initSchema(db);
   await seed(db);
 
-  const patients = new PatientModel(db);
+  const doctors = new DoctorModel(db);
   const appointments = new AppointmentModel(db);
-  const scheduling = new SchedulingService({ db, patients, appointments, notifier: createNotifier(config) });
+  const payments = new PaymentModel(db);
+  const gateway = createPaymentGateway(config, logger);  // integração escolhida pelo config
+  const scheduling = new SchedulingService({ db, doctors, appointments, payments, gateway, logger });
 
   const app = express();
   app.use(express.json());
-  app.use(createAppointmentRoutes(new AppointmentController(scheduling)));
+  app.use(createAppointmentRoutes(new AppointmentController({ scheduling, appointments })));
   app.use(errorHandler(logger, sendError));  // sempre por último
   return app;
 }
@@ -597,7 +387,7 @@ if (require.main === module) {
 module.exports = { createApp };
 ```
 
-**Rotas e controller:**
+**Rotas por fábrica:**
 
 ```js
 // src/routes/appointment.routes.js
@@ -612,55 +402,18 @@ function createAppointmentRoutes(controller) {
 }
 
 module.exports = { createAppointmentRoutes };
-
-// src/controllers/appointment.controller.js
-const { ValidationError } = require('../errors');
-
-class AppointmentController {
-  constructor(scheduling) {
-    this.scheduling = scheduling;
-  }
-
-  list = async (req, res) => {  // arrow: o método pode ser passado ao router sem bind
-    res.status(200).json(await this.scheduling.listUpcoming());
-  };
-
-  create = async (req, res) => {
-    const { patientId, startsAt } = req.body || {};
-    if (!patientId || !startsAt) throw new ValidationError('patientId e startsAt são obrigatórios');
-    res.status(201).json(await this.scheduling.schedule({ patientId, startsAt }));
-  };
-}
-
-module.exports = { AppointmentController };
 ```
 
-O controller lê do body os mesmos campos que o handler original lia, com os mesmos nomes, e responde com o mesmo status.
+O controller desta fábrica está no T12 do playbook; o service, no T05.
 
 **Armadilhas do Express:**
 
 - **Banco em memória.** Cada conexão nova com um banco em memória (`':memory:'` no SQLite) é um banco diferente e vazio. Abra uma vez, no composition root, e injete.
-- **Ordem do schema e do seed.** Com o wrapper, use `await` em sequência; não dependa de callbacks soltos para ordenar comandos.
-- **Erros assíncronos.** No Express 4, todo handler `async` passa pelo `asyncHandler`; sem ele, um erro do banco deixa a requisição sem resposta.
-- **Corpo da resposta.** O `sendError` reproduz o formato do original (seção 6), inclusive quando o original respondia texto.
-- **Logger.** Sem dependência nova, `config/logger.js` embrulha o `console` com nível e timestamp; é o único arquivo que chama `console`.
-- **Transação na conexão única.** O helper `transaction` serializa as escritas do fluxo, mas duas transações simultâneas na mesma conexão colidem (`cannot start a transaction within a transaction`). Para uma API de um processo com SQLite basta; registre a limitação no resumo se houver fluxo concorrente.
+- **Erros assíncronos e formato de erro.** No Express 4, todo handler `async` passa pelo `asyncHandler`, e o `sendError` reproduz o corpo de erro do original (seção 6).
+- **Logger.** Sem biblioteca de log declarada, `config/logger.js` (T02 do playbook) é o único arquivo que chama `console`.
+- **Ordem e transações.** Schema e seed com `await` em sequência; os limites do helper de transação numa conexão única estão no T18 do playbook.
 
-### 8.3 Outros frameworks
-
-| Framework | Routes (View) | Controllers | Models | Injeção e composition root |
-|---|---|---|---|---|
-| FastAPI | `APIRouter` por domínio, incluído com `include_router` | funções do router finas chamando services, ou classes de controller | SQLAlchemy / SQLModel, schemas Pydantic como serialização com campos permitidos | `Depends` para injetar services; `create_app()` monta o app |
-| Django | `urls.py` por app | views (função ou classe); DRF: `APIView`/`ViewSet` | `models.py`; DRF: serializers com `fields` explícitos | `settings.py`; services como módulos importados pelas views, dependências passadas por parâmetro |
-| NestJS | decorators no controller (`@Get`, `@Post`) | classes `@Controller` | entidades do ORM + repositories | módulos e providers do próprio Nest |
-| Spring Boot | anotações no controller (`@GetMapping`) | `@RestController` | `@Entity` + `Repository`; DTOs como serialização | injeção por construtor; beans em `@Configuration` |
-| Go (net/http, Gin, Echo) | função `RegisterRoutes(r, h)` por domínio | structs de handler com dependências em campos | structs + repositório com `database/sql` ou GORM | `main.go` / `internal/app` cria tudo e passa por construtor (`NewHandler(svc)`) |
-| Laravel | `routes/api.php` com `Route::` apontando para controllers | `app/Http/Controllers` | Eloquent em `app/Models`; API Resources como serialização | service container, bindings em service providers |
-| Rails | `config/routes.rb` (`resources`) | `app/controllers` | ActiveRecord em `app/models`; serializers ou `as_json(only:)` | initializers; services em `app/services` recebendo dependências no `initialize` |
-
-Em frameworks que já são MVC por convenção, a Fase 3 raramente cria pastas: o trabalho é tirar regra dos controllers (para services), tirar SQL e HTTP do lugar errado e centralizar erro e autenticação.
-
-### 8.4 Stack fora da lista
+### 8.3 Stack fora da lista
 
 Aplique as regras das seções 1 a 7 com os idiomas da linguagem e derive o que falta assim:
 
@@ -724,40 +477,11 @@ Mantenha a estrutura e aplique só as transformações dos findings. Mover pasta
 
 ## 10. Onde cada finding é resolvido
 
-A transformação vem do playbook; a camada onde o código corrigido mora vem daqui.
-
-| ID do catálogo | Camada do código corrigido |
-|---|---|
-| SEC-01 SQL Injection | models (placeholders) |
-| SEC-02 Hardcoded Credentials | config + `.env.example` |
-| SEC-03 Missing Authentication | middlewares/auth, aplicado no registro das rotas; controller ignora papel vindo do body |
-| SEC-04 Sensitive Data Exposure | model (serialização com lista de campos permitidos); logger (mascaramento) |
-| SEC-05 Insecure Password Storage | model ou service do usuário (definir e conferir senha); seed com o hash novo |
-| SEC-06 Simulated Critical Decision | services (integração atrás de interface, escolhida pelo config) |
-| SEC-07 Insecure Runtime Configuration | config + entry point |
-| SEC-08 Command / Code Injection | controller (lista fechada de valores) ou remoção da rota, registrada como `Contract` |
-| ARC-01 God Class | todas: distribuição pela seção 9.2 |
-| ARC-02 Business Logic in the Wrong Layer | services e controllers |
-| ARC-03 Global Mutable State | database (conexão por request ou injetada) e composition root |
-| ARC-04 Tight Coupling | composition root (instancia) + construtores (recebem) |
-| ARC-05 Callback Hell | database (interface assíncrona) + services e controllers assíncronos |
-| ARC-06 Missing Transaction / Referential Integrity | services (transação) + schema em database (chaves estrangeiras, cascata) |
-| ARC-07 Schema and Seed Coupled | database, chamado pelo composition root |
-| ARC-08 Disorganized Routing | routes (fábrica por domínio) + middlewares |
-| PRF-01 N+1 Query | models (JOIN ou eager loading) |
-| PRF-02 Unbounded Query | models (`COUNT`, `GROUP BY`, paginação opcional) |
-| ERR-01, ERR-02 | errors + middlewares/error_handler |
-| QLT-01 Missing Input Validation | controllers (ou validators compartilhados) |
-| QLT-02 Duplicated Code | método do model ou função do service, chamado de todos os lugares |
-| QLT-03 Print as Logging | logger configurado no config e no composition root |
-| QLT-04 Magic Numbers | constantes no model da entidade ou no config |
-| QLT-05, QLT-07 | onde o código estiver, ao movê-lo |
-| QLT-06 Dead Code | remoção (incluindo a dependência do manifesto) |
-| DEP-01 Deprecated API | onde a API é usada, já no arquivo da nova camada |
+A tabela "ID do catálogo → transformação → camada do código corrigido" está no índice do `refactoring-playbook.md` (seção 2). A transformação diz o como; a camada segue as responsabilidades da seção 3 deste arquivo.
 
 ## 11. Conferência da estrutura
 
-Ao final da Fase 3, antes de imprimir o resumo, confira cada item do checklist "Fase 3: Refatoração" do desafio com a evidência indicada. Os códigos V1 a V8 são as verificações da seção 4, com os sinais da stack do projeto (ou os derivados pela seção 8.4). O resultado vai para a seção `## MVC Checklist` do resumo, um item por linha com a evidência; um item sem evidência é ✗.
+Ao final da Fase 3, antes de imprimir o resumo, confira cada item do checklist "Fase 3: Refatoração" do desafio com a evidência indicada. Os códigos V1 a V8 são as verificações da seção 4, com os sinais da stack do projeto (ou os derivados pela seção 8.3). O resultado vai para a seção `## MVC Checklist` do resumo, um item por linha com a evidência; um item sem evidência é ✗.
 
 | Item do checklist | Evidência |
 |---|---|
