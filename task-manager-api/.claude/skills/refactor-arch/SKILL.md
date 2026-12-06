@@ -19,8 +19,9 @@ O projeto pode estar em qualquer linguagem e em qualquer nível de organização
 
 - **Nenhum arquivo do projeto muda antes do `y`.** Até a resposta à pergunta do fim da Fase 2, só leia e execute comandos de leitura. A única escrita permitida antes disso é o relatório da auditoria, que não é código do projeto. A pessoa precisa revisar o diagnóstico antes de aceitar uma reescrita grande, e não há como "desver" uma refatoração já aplicada.
 - **Todo achado vem de código que você leu.** Cada finding cita `arquivo:linha` conferido na leitura, nunca estimado. Um relatório com linhas erradas perde a confiança da pessoa no restante dele.
-- **Preserve o contrato externo.** Rotas, métodos HTTP, nomes dos campos essenciais, porta e comando de start continuam os mesmos, porque há clientes e testes que dependem deles. A exceção são as correções de segurança listadas no relatório (por exemplo, parar de devolver senha ou exigir autenticação numa rota administrativa); toda quebra de contrato desse tipo aparece no relatório e no resumo da Fase 3.
+- **Preserve o contrato externo.** Rotas, métodos HTTP, nomes dos campos essenciais, porta e comando de start continuam os mesmos, porque há clientes e testes que dependem deles. A exceção são as correções de segurança listadas no relatório (por exemplo, parar de devolver senha ou exigir autenticação numa rota administrativa); toda quebra de contrato desse tipo aparece no resumo da Fase 3, inclusive as que o relatório não previa.
 - **Não faça commit, não apague dados e não toque em `.claude/`.** Bancos locais e a própria skill ficam intactos; scripts de seed só mudam para acompanhar a nova estrutura (imports, caminhos), sem alterar o que inserem ou apagam. Quem commita é a pessoa, depois de revisar.
+- **O relatório aprovado não muda na Fase 3.** Ele é o diagnóstico que a pessoa revisou na pausa; se a refatoração precisar de algo que ele não previa (outra quebra de contrato, outra transformação), registre o desvio no resumo da Fase 3, não no relatório.
 - **Não use travessão nem meia-risca** nos textos que gerar; use `:` ou `,`.
 
 ## Referências
@@ -144,6 +145,8 @@ Aplique as transformações do playbook na ordem segura que ele define. Cubra to
 ### 5. Entry point
 
 Mantenha o comando de start e a porta originais. Se o código foi para uma nova pasta, deixe um entry point fino no lugar antigo (ou aponte o script de start para o novo composition root), para que quem já sabe subir o projeto continue sabendo.
+
+Se o projeto tem README e a forma de subir ou de chamar a API mudou (variáveis de ambiente, `.env.example`, host, autenticação, credencial de desenvolvimento), atualize as instruções do README para refletir o projeto refatorado.
 
 ### 6. Validação
 
