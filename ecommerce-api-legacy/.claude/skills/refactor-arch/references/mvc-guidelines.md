@@ -27,7 +27,7 @@ Para frameworks sem convenção própria de pastas (Flask, FastAPI, Express, Koa
 <projeto>/
 ├── <entry point original>        fino: mesmo comando de start e mesma porta
 ├── <manifesto de dependências>
-├── <seed separado>               só se já existia; imports ajustados, mesmos dados
+├── <seed separado>               só se já existia; imports ajustados, mesmos dados, senha de SEED_PASSWORD
 ├── .env.example                  variáveis lidas pelo config, sem valores secretos
 └── src/
     ├── <composition root>        cria e liga todas as camadas
@@ -332,7 +332,7 @@ def create_appointment_routes(controller, require_admin):
 - **Endpoints.** Cada função registrada num Blueprint precisa de nome único dentro dele; dois métodos com o mesmo nome em controllers diferentes registrados no mesmo Blueprint colidem.
 - **Banco de arquivo.** Confirme que o arquivo do banco continua o mesmo depois da mudança de pasta: `sqlite3.connect` relativo depende do diretório de execução (use o caminho absoluto do config); no Flask-SQLAlchemy 3.x, `sqlite:///x.db` relativo vai para a pasta `instance/` da aplicação. Com `Flask(__name__)` em `src/app.py` e `src/` como pacote, o Flask põe `instance/` na pasta acima do pacote, ou seja, a mesma raiz de antes; confira `app.instance_path` no primeiro boot e, se divergir, passe `instance_path` explícito ao `Flask()` ou use URI absoluta.
 - **Import circular.** `db` e `get_connection` ficam em `src/database.py`, nunca no composition root: assim models não importam `src.app`.
-- **Seed separado.** Um script de seed que importava o app e o `db` do entry point passa a importar `db` de `src.database` e a criar o app com `create_app()`; os dados inseridos e apagados não mudam.
+- **Seed separado.** Um script de seed que importava o app e o `db` do entry point passa a importar `db` de `src.database` e a criar o app com `create_app()`; os dados inseridos e apagados não mudam, salvo as senhas, que vêm de `SEED_PASSWORD` pelo config (playbook, T01, "Senhas de seed").
 - **Respostas.** `jsonify(...)` e `return dict` geram o mesmo JSON; mantenha o status explícito quando o original não usava 200.
 
 ### 8.2 Express

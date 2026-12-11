@@ -171,6 +171,7 @@ DB_PATH=
 SECRET_KEY=
 ADMIN_TOKEN=
 SMTP_URL=
+SEED_PASSWORD=
 LOG_LEVEL=INFO
 ```
 
@@ -178,9 +179,21 @@ LOG_LEVEL=INFO
 - Fallback literal para segredo (`os.environ.get("SECRET_KEY", "dev")`, `env.JWT_SECRET || 'abc'`) continua sendo SEC-02.
 - O banco padrão é o do original, inclusive banco em memória; caminho relativo vira absoluto a partir da raiz do projeto.
 - `127.0.0.1` no lugar de `0.0.0.0` é quebra intencional: vai no `Contract` do SEC-07 e no `How to run` (`HOST=0.0.0.0` para container).
-- **Senhas de seed.** Seed que roda no boot da aplicação lê a senha de uma variável (`SEED_PASSWORD`); ausente, cria os usuários com senha aleatória, sem registrar o valor, e avisa no log. Script de seed separado mantém os dados que insere (regra de ouro do SKILL.md) e só passa a gravar com o hash novo (T20); registre no resumo que as senhas dele continuam no código.
+- **Senhas de seed.** Todo seed que cria usuários, o que roda no boot e o script separado (`seed.py`, `npm run seed`), lê a senha de uma variável (`SEED_PASSWORD`) pelo config; ausente, cria os usuários com senha aleatória, sem registrar o valor, e avisa no log. Senha literal num script de seed separado continua sendo SEC-02: deixá-la no código contradiz a recomendação do relatório. O resto do que o seed insere e apaga (nomes, emails, papéis, demais tabelas) não muda (regra de ouro do SKILL.md), e a senha é gravada com o hash novo (T20). `SEED_PASSWORD` entra no `.env.example`, no README e no `How to run`; a validação define a variável no ambiente do processo antes de rodar o seed e usa essa senha como credencial de desenvolvimento.
 
-**Confira:** V1 e V7 com zero ocorrências; sinais do SEC-07 com zero; toda variável lida pelo config está no `.env.example`; a aplicação sobe sem nenhuma variável definida, só com os avisos esperados.
+```python
+# seed.py (script separado, trecho): mesmos usuários, senha do ambiente
+settings = Settings.from_env()  # o config lê SEED_PASSWORD
+if not settings.seed_password:
+    logger.warning("SEED_PASSWORD ausente: usuários do seed criados com senhas aleatórias")
+
+def seed_user_password():
+    return settings.seed_password or secrets.token_urlsafe(16)  # o valor aleatório nunca vai para o log
+
+u1.set_password(seed_user_password())  # antes: u1.set_password('1234')
+```
+
+**Confira:** V1 e V7 com zero ocorrências; sinais do SEC-07 com zero; sinal de senha de seed em literal do SEC-02 com zero em todo o projeto, inclusive no script de seed separado; toda variável lida pelo config está no `.env.example`; a aplicação sobe sem nenhuma variável definida, só com os avisos esperados.
 
 ### T02 · Logging configurado no composition root
 
@@ -2138,7 +2151,7 @@ Confira antes de imprimir o resumo (SKILL.md, passos 6 e 7). Cada item vira ✓ 
 - [ ] Sobe com o comando de start original, sem erro, e o log só tem os avisos esperados (chave aleatória, integração de desenvolvimento), nenhum de deprecation.
 - [ ] Endpoints do inventário com o mesmo status da linha de base, salvo os `Contract` do relatório.
 - [ ] Rota inexistente, JSON inválido e entrada inválida respondem no formato de erro do original.
-- [ ] Login com usuário do seed funciona; o seed separado, se existe, roda com os imports novos e insere os mesmos dados.
+- [ ] Login com usuário do seed funciona com a senha de `SEED_PASSWORD`; o seed separado, se existe, roda com os imports novos, insere os mesmos registros e não tem senha literal.
 
 **Findings**
 - [ ] Todo CRITICAL e HIGH com a transformação aplicada e os sinais do catálogo com zero ocorrências no código novo, ou com a ocorrência lida e justificada (o placeholder de `IN`, a migração de senha).
