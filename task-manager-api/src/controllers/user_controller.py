@@ -5,7 +5,7 @@ from flask import jsonify, request
 from src.errors import ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError
 from src.models import Task, User
 from src.models.user import MIN_PASSWORD_LENGTH, ROLE_USER, ROLES, is_valid_email
-from src.validators import parse_pagination, require_object
+from src.validators import parse_pagination, require_object, require_text
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ class UserController:
             raise ValidationError(f"Senha deve ter no mínimo {MIN_PASSWORD_LENGTH} caracteres")
         _check_email_available(email)
 
-        user = User(name=name, email=email, role=_validate_role(data.get("role", ROLE_USER)))
+        user = User(name=require_text(name, "Nome inválido"), email=email, role=_validate_role(data.get("role", ROLE_USER)))
         user.set_password(password)
         user.save()
         logger.info("Usuário criado: %s", user.id)
@@ -102,7 +102,9 @@ class UserController:
 
     def get_user_tasks(self, user_id):
         _find_user(user_id)
-        return jsonify([task.to_summary_dict() for task in Task.list_by_user(user_id)]), 200
+        page, per_page = parse_pagination(request.args, self.default_per_page, self.max_per_page)
+        tasks = Task.list_by_user(user_id, page, per_page)
+        return jsonify([task.to_summary_dict() for task in tasks]), 200
 
     def login(self):
         data = require_object(request.get_json(silent=True))

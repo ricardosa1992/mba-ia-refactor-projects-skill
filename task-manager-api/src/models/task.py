@@ -105,19 +105,25 @@ class Task(PersistenceMixin, db.Model):
 
     # ---------- consultas ----------
 
+    @staticmethod
+    def _paginate(stmt, page, per_page):
+        """Sem page, a lista completa, como antes da paginação."""
+        if page is None:
+            return stmt
+        return stmt.limit(per_page).offset((page - 1) * per_page)
+
     @classmethod
     def list_with_relations(cls, page=None, per_page=None):
         stmt = db.select(cls).options(joinedload(cls.user), joinedload(cls.category)).order_by(cls.id)
-        if page is not None:
-            stmt = stmt.limit(per_page).offset((page - 1) * per_page)
-        return db.session.execute(stmt).scalars().all()
+        return db.session.execute(cls._paginate(stmt, page, per_page)).scalars().all()
 
     @classmethod
-    def list_by_user(cls, user_id):
-        return db.session.execute(db.select(cls).filter_by(user_id=user_id).order_by(cls.id)).scalars().all()
+    def list_by_user(cls, user_id, page=None, per_page=None):
+        stmt = db.select(cls).filter_by(user_id=user_id).order_by(cls.id)
+        return db.session.execute(cls._paginate(stmt, page, per_page)).scalars().all()
 
     @classmethod
-    def search(cls, text=None, status=None, priority=None, user_id=None):
+    def search(cls, text=None, status=None, priority=None, user_id=None, page=None, per_page=None):
         stmt = db.select(cls)
         if text:
             pattern = f"%{text}%"  # o ORM passa o valor como parâmetro
@@ -128,7 +134,7 @@ class Task(PersistenceMixin, db.Model):
             stmt = stmt.where(cls.priority == priority)
         if user_id is not None:
             stmt = stmt.where(cls.user_id == user_id)
-        return db.session.execute(stmt.order_by(cls.id)).scalars().all()
+        return db.session.execute(cls._paginate(stmt.order_by(cls.id), page, per_page)).scalars().all()
 
     @classmethod
     def count_by_status(cls, user_id=None):

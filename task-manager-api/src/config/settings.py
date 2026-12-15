@@ -28,6 +28,7 @@ class Settings:
     smtp_url: Optional[str]
     smtp_sender: str
     log_level: str
+    seed_password: Optional[str]
     default_per_page: int = DEFAULT_PER_PAGE
     max_per_page: int = MAX_PER_PAGE
 
@@ -54,4 +55,5 @@ class Settings:
             smtp_url=os.environ.get("SMTP_URL") or None,
             smtp_sender=os.environ.get("SMTP_SENDER", "no-reply@localhost"),
             log_level=os.environ.get("LOG_LEVEL", "INFO"),
+            seed_password=os.environ.get("SEED_PASSWORD") or None,  # ausente: o seed gera senhas aleatórias
         )

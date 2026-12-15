@@ -12,9 +12,18 @@ from src.models.task import (
     TITLE_MAX_LENGTH,
     TITLE_MIN_LENGTH,
 )
-from src.validators import parse_date, parse_int, parse_optional_query_int, parse_pagination, require_object
+from src.validators import (
+    optional_text,
+    parse_date,
+    parse_int,
+    parse_optional_query_int,
+    parse_pagination,
+    require_object,
+)
 
 PRIORITY_RANGE_MESSAGE = "Prioridade deve ser entre 1 e 5"
+DESCRIPTION_INVALID = "Descrição inválida"
+TAGS_INVALID = "Tags inválidas"
 
 
 def _validate_title(title):
@@ -47,9 +56,12 @@ def _optional_id(value, field):
 
 
 def _validate_tags(tags):
-    if tags is not None and not isinstance(tags, (list, str)):
-        raise ValidationError("Tags inválidas")
-    return tags
+    """Texto separado por vírgula ou lista de textos; o model junta a lista com ","."""
+    if tags is None or isinstance(tags, str):
+        return tags
+    if isinstance(tags, list) and all(isinstance(tag, str) for tag in tags):
+        return tags
+    raise ValidationError(TAGS_INVALID)
 
 
 class TaskController:
@@ -73,7 +85,7 @@ class TaskController:
             raise ValidationError("Título é obrigatório")
         fields = {
             "title": _validate_title(data["title"]),
-            "description": data.get("description", ""),
+            "description": optional_text(data.get("description", ""), DESCRIPTION_INVALID),
             "status": _validate_status(data.get("status", STATUS_PENDING)),
             "priority": _validate_priority(data.get("priority", DEFAULT_PRIORITY)),
             "user_id": _optional_id(data.get("user_id"), "user_id"),
@@ -93,7 +105,7 @@ class TaskController:
         if "title" in data:
             changes["title"] = _validate_title(data["title"])
         if "description" in data:
-            changes["description"] = data["description"]
+            changes["description"] = optional_text(data["description"], DESCRIPTION_INVALID)
         if "status" in data:
             changes["status"] = _validate_status(data["status"])
         if "priority" in data:
@@ -116,11 +128,14 @@ class TaskController:
         return jsonify({"message": "Task deletada com sucesso"}), 200
 
     def search_tasks(self):
+        page, per_page = parse_pagination(request.args, self.default_per_page, self.max_per_page)
         tasks = Task.search(
             text=request.args.get("q", ""),
             status=request.args.get("status", ""),
             priority=parse_optional_query_int(request.args, "priority"),
             user_id=parse_optional_query_int(request.args, "user_id"),
+            page=page,
+            per_page=per_page,
         )
         return jsonify([task.to_dict() for task in tasks]), 200
 

@@ -1,13 +1,26 @@
 """Script para popular o banco com dados iniciais"""
+import logging
+import secrets
 from datetime import timedelta
 
 from src.app import create_app
+from src.config.settings import Settings
 from src.database import db
 from src.models import Category, Task, User
 from src.utils.clock import utc_now
 
+logger = logging.getLogger(__name__)
+
+
 def seed_data():
-    app = create_app()
+    settings = Settings.from_env()  # a senha dos usuários vem de SEED_PASSWORD
+    app = create_app(settings)
+    if not settings.seed_password:
+        logger.warning("SEED_PASSWORD ausente: usuários do seed criados com senhas aleatórias")
+
+    def seed_user_password():
+        return settings.seed_password or secrets.token_urlsafe(16)  # o valor aleatório nunca vai para o log
+
     with app.app_context():
 
         Task.query.delete()
@@ -18,21 +31,21 @@ def seed_data():
         u1 = User()
         u1.name = 'João Silva'
         u1.email = 'joao@email.com'
-        u1.set_password('1234')
+        u1.set_password(seed_user_password())
         u1.role = 'admin'
         db.session.add(u1)
 
         u2 = User()
         u2.name = 'Maria Santos'
         u2.email = 'maria@email.com'
-        u2.set_password('abcd')
+        u2.set_password(seed_user_password())
         u2.role = 'user'
         db.session.add(u2)
 
         u3 = User()
         u3.name = 'Pedro Oliveira'
         u3.email = 'pedro@email.com'
-        u3.set_password('pass')
+        u3.set_password(seed_user_password())
         u3.role = 'manager'
         db.session.add(u3)
 

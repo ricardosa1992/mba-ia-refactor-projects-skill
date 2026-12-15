@@ -3,7 +3,11 @@ from flask import jsonify, request
 from src.errors import NotFoundError, ValidationError
 from src.models import Category
 from src.models.category import DEFAULT_COLOR
-from src.validators import require_object
+from src.validators import optional_text, require_object, require_text
+
+NAME_INVALID = "Nome inválido"
+DESCRIPTION_INVALID = "Descrição inválida"
+COLOR_INVALID = "Cor inválida"
 
 
 def _find_category(category_id):
@@ -25,9 +29,9 @@ class CategoryController:
         if not data.get("name"):
             raise ValidationError("Nome é obrigatório")
         category = Category(
-            name=data["name"],
-            description=data.get("description", ""),
-            color=data.get("color", DEFAULT_COLOR),
+            name=require_text(data["name"], NAME_INVALID),
+            description=optional_text(data.get("description", ""), DESCRIPTION_INVALID),
+            color=optional_text(data.get("color", DEFAULT_COLOR), COLOR_INVALID),
         )
         category.save()
         return jsonify(category.to_dict()), 201
@@ -40,9 +44,9 @@ class CategoryController:
                 raise ValidationError("Nome é obrigatório")
             category.name = data["name"]
         if "description" in data:
-            category.description = data["description"]
+            category.description = optional_text(data["description"], DESCRIPTION_INVALID)
         if "color" in data:
-            category.color = data["color"]
+            category.color = optional_text(data["color"], COLOR_INVALID)
         category.save()
         return jsonify(category.to_dict()), 200
 

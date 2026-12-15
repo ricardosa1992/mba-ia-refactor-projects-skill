@@ -13,6 +13,20 @@ def require_object(data):
     return data
 
 
+def require_text(value, message):
+    """Texto obrigatório: outro tipo chegaria ao banco e viraria 500."""
+    if not isinstance(value, str):
+        raise ValidationError(message)
+    return value
+
+
+def optional_text(value, message):
+    """Texto opcional: null continua aceito, como nas colunas que o permitem."""
+    if value is not None and not isinstance(value, str):
+        raise ValidationError(message)
+    return value
+
+
 def parse_int(value, message):
     if isinstance(value, bool):
         raise ValidationError(message)
